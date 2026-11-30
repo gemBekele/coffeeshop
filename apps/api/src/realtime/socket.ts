@@ -7,6 +7,10 @@ let io: SocketServer | null = null;
 export function initRealtime(httpServer: HttpServer, corsOrigin: string): SocketServer {
   io = new SocketServer(httpServer, {
     cors: { origin: corsOrigin, credentials: true },
+    // Mobile networks are lossy; give clients more time before declaring a
+    // ping timeout (default 20s caused frequent reconnects and missed events).
+    pingInterval: 25_000,
+    pingTimeout: 60_000,
   });
 
   io.use((socket, next) => {

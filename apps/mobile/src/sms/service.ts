@@ -67,13 +67,14 @@ class SmsCapture {
   async loadTemplates(
     deviceKey: string,
     api: Api,
-    opts?: { skipBackfill?: boolean },
+    opts?: { skipBackfill?: boolean; resetProcessed?: boolean },
   ): Promise<DeviceConfig> {
     this.api = api;
     const config = await api.deviceConfig(deviceKey);
     this.templates = config.templates;
-    this.captureSince = opts?.skipBackfill ? Date.now() : 0;
-    this.processed.clear();
+    if (opts?.skipBackfill) this.captureSince = Date.now();
+    else if (opts?.resetProcessed !== false) this.captureSince = 0;
+    if (opts?.resetProcessed !== false) this.processed.clear();
     this.emit("info", `Loaded ${this.templates.length} active template(s)`);
     if (this.running) {
       void this.poll();

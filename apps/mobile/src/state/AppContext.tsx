@@ -323,6 +323,23 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     };
   }, [session, refreshSession]);
 
+  // Templates can change on another phone; refresh them periodically so this
+  // phone never runs with stale rules.
+  useEffect(() => {
+    if (!session) return;
+    const timer = setInterval(() => {
+      const key = deviceRef.current;
+      if (!key) return;
+      void notificationCapture
+        .loadTemplates(key, api, { resetProcessed: false })
+        .catch(() => {});
+      void smsCapture
+        .loadTemplates(key, api, { resetProcessed: false })
+        .catch(() => {});
+    }, 3 * 60 * 1000);
+    return () => clearInterval(timer);
+  }, [session, api]);
+
   // A rule created/updated on any phone reloads capture everywhere. Old
   // messages are not re-scanned; only messages from now on use the new rule.
   useEffect(() => {

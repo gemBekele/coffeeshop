@@ -8,7 +8,7 @@ import React, {
 } from "react";
 import { AppState, Pressable, StyleSheet, Text, View } from "react-native";
 import { useApp } from "../state/AppContext";
-import { getSocket, onSocketEvent } from "../lib/socket";
+import { onSocketEvent, onSync } from "../lib/socket";
 import { goTo, onNavigate } from "../lib/nav";
 import { colors, radius } from "../ui/theme";
 import type { Payment } from "../api/client";
@@ -150,20 +150,27 @@ export function NotificationsProvider({
       })
       .catch(() => {});
 
-    const timer = setInterval(() => {
+    const reconcile = () => {
       if (stopped) return;
-      if (getSocket()?.connected) return;
       void api
         .payments()
         .then((r) => {
           if (stopped) return;
-          for (const p of r.items.slice(0, 5)) consider(p, true);
+          for (const p of r.items.slice(0, 8)) consider(p, true);
         })
         .catch(() => {});
-    }, 15_000);
+    };
+
+    // The socket can drop briefly (ping timeout/transport close); a payment in
+    // that gap would otherwise never alert. Reconcile on every reconnect and
+    // on a steady interval, regardless of socket state. Dedupe prevents
+    // double alerts.
+    const offSync = onSync(reconcile);
+    const timer = setInterval(reconcile, 15_000);
 
     return () => {
       stopped = true;
+      offSync();
       clearInterval(timer);
     };
   }, [api, session]);
