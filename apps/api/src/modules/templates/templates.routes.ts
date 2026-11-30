@@ -157,9 +157,14 @@ router.post(
       });
       const hit = actives.find((t) => templateMatches(t, input.sampleSms!));
       if (hit) {
-        // Preserve an existing permissive rule (e.g. a bank preset) so it keeps
-        // matching both full SMS and notification bodies.
         const strict = isStrict(hit.fieldMap);
+        if (!strict) {
+          // A permissive preset already covers this format. Updating its body
+          // with one sample (literal greeting, etc.) would break other
+          // messages, so leave it untouched.
+          res.json(ok({ ...hit, updated: false, alreadyCovered: true }));
+          return;
+        }
         const updated = await prisma.$transaction(async (tx) => {
           const t = await tx.smsTemplate.update({
             where: { id: hit.id },

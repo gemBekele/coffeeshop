@@ -13,6 +13,7 @@ import { sessionStore, deviceStore, type Session } from "../lib/session";
 import {
   connectSocket,
   disconnectSocket,
+  getSocket,
   onSocketEvent,
   setSocketTokenGetter,
 } from "../lib/socket";
@@ -297,6 +298,30 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     },
     [ensureCapture, session],
   );
+
+  // Watchdog: if the live socket drops (network change, token rotation, phone
+  // sleep), refresh the token when needed and reconnect. Without this, phones
+  // silently stop receiving payment events and notifications.
+  useEffect(() => {
+    if (!session) return;
+    let stopped = false;
+    const ensureSocket = async () => {
+      if (stopped) return;
+      if (getSocket()?.connected) return;
+      const token = tokenRef.current;
+      const exp = token ? tokenExpiry(token) : null;
+      if (!token || (exp !== null && exp - Date.now() < 60_000)) {
+        await refreshSession();
+      }
+      if (!stopped && tokenRef.current) connectSocket();
+    };
+    void ensureSocket();
+    const timer = setInterval(() => void ensureSocket(), 20_000);
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+    };
+  }, [session, refreshSession]);
 
   // A rule created/updated on any phone reloads capture everywhere. Old
   // messages are not re-scanned; only messages from now on use the new rule.

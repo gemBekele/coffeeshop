@@ -197,9 +197,12 @@ export function TemplateEditorScreen({
         await api.updateTemplate(templateId, payload);
         await api.activateTemplate(templateId);
       } else if (existing) {
-        // One rule per format: update the rule that already handles it.
-        await api.updateTemplate(existing.id, payload);
-        await api.activateTemplate(existing.id);
+        if (existing.fieldMap?.strict === true) {
+          // Update the strict rule that already handles this format.
+          await api.updateTemplate(existing.id, payload);
+          await api.activateTemplate(existing.id);
+        }
+        // Permissive presets already cover the format; leave them untouched.
       } else {
         const created = await api.createTemplate(payload);
         await api.activateTemplate(created.id);
@@ -232,7 +235,9 @@ export function TemplateEditorScreen({
             busy
               ? "Saving…"
               : existing
-                ? "Update rule"
+                ? existing.fieldMap?.strict === true
+                  ? "Update rule"
+                  : "Done"
                 : "Activate rule"
           }
           onPress={saveAndActivate}
@@ -285,8 +290,9 @@ export function TemplateEditorScreen({
       {existing ? (
         <Card tone="muted">
           <Subtitle>
-            This format is already handled by “{existing.name}”. Saving updates
-            that rule instead of creating a second one.
+            {existing.fieldMap?.strict === true
+              ? `This format is already handled by “${existing.name}”. Saving updates that rule instead of creating a second one.`
+              : `This format is already automatic (“${existing.name}”). No changes are needed.`}
           </Subtitle>
         </Card>
       ) : null}

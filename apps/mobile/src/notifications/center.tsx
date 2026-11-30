@@ -8,7 +8,7 @@ import React, {
 } from "react";
 import { AppState, Pressable, StyleSheet, Text, View } from "react-native";
 import { useApp } from "../state/AppContext";
-import { onSocketEvent } from "../lib/socket";
+import { getSocket, onSocketEvent } from "../lib/socket";
 import { goTo, onNavigate } from "../lib/nav";
 import { colors, radius } from "../ui/theme";
 import type { Payment } from "../api/client";
@@ -50,7 +50,7 @@ export function NotificationsProvider({
 }: {
   children: React.ReactNode;
 }) {
-  const { session } = useApp();
+  const { session, api } = useApp();
   const [unread, setUnread] = useState(0);
   const [banner, setBanner] = useState<Payment | null>(null);
   const [permission, setPermission] = useState<PermissionState>("unknown");
@@ -113,6 +113,60 @@ export function NotificationsProvider({
     });
     return off;
   }, [session]);
+
+  // Fallback: if the socket is down, poll the newest payments so alerts still
+  // arrive (the app is already running to capture SMS).
+  useEffect(() => {
+    if (!session) return;
+    let stopped = false;
+
+    const consider = (payment: Payment, fromPoll: boolean) => {
+      if (!payment?.id || !isBankPayment(payment)) return;
+      if (seen.current.has(payment.id)) return;
+      seen.current.add(payment.id);
+      if (fromPoll) {
+        const at = new Date(payment.createdAt ?? payment.receivedAt).getTime();
+        if (!Number.isFinite(at) || Date.now() - at > 10 * 60 * 1000) return;
+      }
+      setUnread((n) => n + 1);
+      if (AppState.currentState === "active") {
+        setBanner(payment);
+        if (hideTimer.current) clearTimeout(hideTimer.current);
+        hideTimer.current = setTimeout(() => setBanner(null), 4500);
+      } else {
+        void notifyPayment({
+          amount: payment.amount,
+          sender: payment.sender ?? payment.bank,
+          txnId: payment.txnId,
+        });
+      }
+    };
+
+    // Baseline: don't alert for payments that already existed.
+    void api
+      .payments()
+      .then((r) => {
+        for (const p of r.items.slice(0, 10)) seen.current.add(p.id);
+      })
+      .catch(() => {});
+
+    const timer = setInterval(() => {
+      if (stopped) return;
+      if (getSocket()?.connected) return;
+      void api
+        .payments()
+        .then((r) => {
+          if (stopped) return;
+          for (const p of r.items.slice(0, 5)) consider(p, true);
+        })
+        .catch(() => {});
+    }, 15_000);
+
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+    };
+  }, [api, session]);
 
   // Tapping a notification (or launching from one) opens Payments.
   useEffect(() => {

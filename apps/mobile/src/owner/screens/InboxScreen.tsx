@@ -21,6 +21,7 @@ interface CreatedRule {
   name: string;
   sender: string | null;
   updated: boolean;
+  alreadyCovered?: boolean;
 }
 
 /**
@@ -83,6 +84,7 @@ export function InboxScreen({
         name: rule.name,
         sender: item.sender,
         updated: rule.updated,
+        alreadyCovered: rule.alreadyCovered,
       });
       // Apply the rule to capture immediately; do not rescan older messages.
       void syncCapture(true).catch(() => {});
@@ -110,9 +112,12 @@ export function InboxScreen({
       {created ? (
         <Card>
           <Subtitle>
-            Rule “{created.name}” was {created.updated ? "updated" : "created"}
-            {created.sender ? ` for ${created.sender}` : ""}. Messages in this
-            format become payments automatically from now on.
+            {created.alreadyCovered
+              ? `This format is already handled by “${created.name}”.`
+              : `Rule “${created.name}” was ${
+                  created.updated ? "updated" : "created"
+                }${created.sender ? ` for ${created.sender}` : ""}.`}{" "}
+            Messages in this format become payments automatically.
           </Subtitle>
           <View style={{ flexDirection: "row", gap: 8 }}>
             {onReviewTemplate ? (

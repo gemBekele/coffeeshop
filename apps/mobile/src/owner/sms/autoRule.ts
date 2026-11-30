@@ -5,6 +5,8 @@ export interface AutoRuleResult {
   id: string;
   name: string;
   updated: boolean;
+  /** A permissive preset already handles this format. */
+  alreadyCovered?: boolean;
 }
 
 const PROVIDERS: Array<{
@@ -50,6 +52,14 @@ export async function createOrUpdateRule(
   const existing = matchingRule(templates, sample);
 
   if (existing) {
+    if (existing.fieldMap?.strict !== true) {
+      return {
+        id: existing.id,
+        name: existing.name,
+        updated: false,
+        alreadyCovered: true,
+      };
+    }
     const updated = await api.updateTemplate(existing.id, {
       templateBody,
       sampleSms: sample,
